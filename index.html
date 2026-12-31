@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monitoring Produksi Starchless — Executive Meeting View</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-app: #eef2f6;
+      --surface: #ffffff;
+      --ink: #0f172a;
+      --accent: #0284c7;
+    }
+    body {
+      font-family: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+      background:
+        radial-gradient(circle at 12% 0%, rgba(2, 132, 199, 0.10), transparent 42%),
+        radial-gradient(circle at 92% 8%, rgba(15, 23, 42, 0.08), transparent 38%),
+        var(--bg-app);
+      color: var(--ink);
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .glass-dark {
+      background: linear-gradient(135deg, #0b1324 0%, #112240 55%, #0f2c4c 100%);
+    }
+    /* Mode Presentasi / Meeting */
+    body.meeting-mode .meeting-hide { display: none !important; }
+    body.meeting-mode main { max-width: 100% !important; padding: 1.25rem 1.75rem !important; }
+    body.meeting-mode .kpi-value { font-size: 2.15rem !important; }
+    body.meeting-mode .chart-box-main { height: 21rem !important; }
+    body.meeting-mode .chart-box-sub { height: 18rem !important; }
+    .chart-box-main { height: 17.5rem; }
+    .chart-box-sub { height: 15.5rem; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Executive Header -->
+  <header class="glass-dark text-white sticky top-0 z-30 shadow-xl border-b border-white/10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3.5">
+        <div class="w-10 h-10 rounded-xl bg-sky-400/20 border border-sky-300/40 flex items-center justify-center text-sky-200 font-extrabold text-sm tracking-wider shadow-inner">
+          SP
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-xl font-bold tracking-tight leading-tight">Monitoring Produksi Starchless</h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-widest bg-sky-500/20 text-sky-200 border border-sky-400/30">
+              Live Plant Deck
+            </span>
+          </div>
+          <p class="text-xs text-slate-300/85">Executive Dashboard &amp; Input Harian &bull; <span id="liveClock">-</span></p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <span id="syncStatus" class="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-full bg-white/10 text-slate-100 border border-white/15">
+          <span class="w-2 h-2 rounded-full bg-amber-400" id="syncDot"></span>
+          <span id="syncText">Siap</span>
+        </span>
+        <button id="btnMeetingMode" type="button" class="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold shadow transition">
+          Mode Meeting
+        </button>
+        <button id="btnRefresh" type="button" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold border border-white/15 transition">
+          Refresh
+        </button>
+        <button id="btnOpenForm" type="button" class="px-3.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-xs font-bold text-slate-950 shadow-sm transition">
+          + Input Laporan
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6 flex-1">
+
+    <!-- Executive Summary Strip (Meeting Highlight) -->
+    <section class="rounded-2xl bg-white border border-slate-200/90 shadow-sm p-4 sm:px-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div class="flex flex-wrap items-center gap-3">
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-sky-50 text-sky-800 border border-sky-200">
+          Yield Coating
+          <span id="kpiYield" class="tabular-nums">0%</span>
+        </span>
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+          Reject Rate (Masse+Bersih)
+          <span id="kpiRejectRate" class="tabular-nums">0%</span>
+        </span>
+        <span id="activeFilterBadge" class="text-xs text-slate-500 font-medium">Menampilkan seluruh periode aktif</span>
+      </div>
+      <div class="flex items-center gap-2 text-xs text-slate-500">
+        <span>Tampilan dioptimalkan untuk proyektor &amp; HP</span>
+      </div>
+    </section>
+
+    <!-- KPI Cards -->
+    <section aria-label="Ringkasan KPI" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-4">
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-sm relative overflow-hidden">
+        <div class="absolute inset-x-0 top-0 h-1 bg-slate-900"></div>
+        <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Cooking Result</p>
+        <p id="kpiCooking" class="kpi-value mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900 tabular-nums">0</p>
+        <p class="mt-1 text-[11px] text-slate-400">Akumulasi hasil masak</p>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-sm relative overflow-hidden">
+        <div class="absolute inset-x-0 top-0 h-1 bg-sky-600"></div>
+        <p class="text-[11px] font-bold text-sky-700 uppercase tracking-wider">Coating Result</p>
+        <p id="kpiCoating" class="kpi-value mt-2 text-2xl sm:text-3xl font-extrabold text-sky-700 tabular-nums">0</p>
+        <p class="mt-1 text-[11px] text-slate-400">Output akhir terlapisi</p>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-sm relative overflow-hidden">
+        <div class="absolute inset-x-0 top-0 h-1 bg-indigo-600"></div>
+        <p class="text-[11px] font-bold text-indigo-700 uppercase tracking-wider">Counter</p>
+        <p id="kpiCounter" class="kpi-value mt-2 text-2xl sm:text-3xl font-extrabold text-slate-900 tabular-nums">0</p>
+        <p class="mt-1 text-[11px] text-slate-400">Total hitungan mesin</p>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-sm relative overflow-hidden">
+        <div class="absolute inset-x-0 top-0 h-1 bg-amber-500"></div>
+        <p class="text-[11px] font-bold text-amber-700 uppercase tracking-wider">Reject Masse</p>
+        <p id="kpiRejectMasse" class="kpi-value mt-2 text-2xl sm:text-3xl font-extrabold text-amber-700 tabular-nums">0</p>
+        <p class="mt-1 text-[11px] text-slate-400">Reject adonan/masse</p>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-sm relative overflow-hidden col-span-2 sm:col-span-1">
+        <div class="absolute inset-x-0 top-0 h-1 bg-rose-600"></div>
+        <p class="text-[11px] font-bold text-rose-700 uppercase tracking-wider">Reject Bersih</p>
+        <p id="kpiRejectBersih" class="kpi-value mt-2 text-2xl sm:text-3xl font-extrabold text-rose-700 tabular-nums">0</p>
+        <p class="mt-1 text-[11px] text-slate-400">Reject bersih akhir</p>
+      </div>
+    </section>
+
+    <!-- Filter Bar -->
+    <section class="meeting-hide bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h2 class="text-sm font-bold text-slate-800">Filter &amp; Pencarian Data</h2>
+        <button id="btnResetFilter" type="button" class="text-xs text-sky-700 hover:underline font-semibold">Reset Filter</button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <input id="filterSearch" type="search" placeholder="Cari kode trace, produk, operator..."
+          class="rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500" />
+        <input id="filterTanggal" type="date"
+          class="rounded-xl border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500" />
+        <select id="filterShift" class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+          <option value="">Semua Shift</option>
+          <option value="1">Shift 1</option>
+          <option value="2">Shift 2</option>
+          <option value="3">Shift 3</option>
+        </select>
+        <select id="filterProduk" class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+          <option value="">Semua Produk</option>
+          <option value="Minimonz 3D 5.0 gr/pc">Minimonz 3D 5.0 gr/pc</option>
+          <option value="3D Zaurus 5.0 gr/pc">3D Zaurus 5.0 gr/pc</option>
+        </select>
+        <select id="filterGroup" class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-sky-500">
+          <option value="">Semua Group</option>
+          <option value="1">Group 1</option>
+          <option value="2">Group 2</option>
+          <option value="3">Group 3</option>
+          <option value="4">Group 4</option>
+          <option value="5">Group 5</option>
+          <option value="6">Group 6</option>
+          <option value="7">Group 7</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- Charts -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-sm lg:col-span-2">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm sm:text-base font-bold text-slate-900">Cooking vs Coating Result</h3>
+          <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Per Tanggal &amp; Shift</span>
+        </div>
+        <div class="chart-box-main"><canvas id="chartResult"></canvas></div>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm sm:text-base font-bold text-slate-900">Kontribusi Produk</h3>
+          <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Share %</span>
+        </div>
+        <div class="chart-box-main"><canvas id="chartProduk"></canvas></div>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-sm lg:col-span-3">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm sm:text-base font-bold text-slate-900">Perbandingan Reject Masse vs Reject Bersih</h3>
+          <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Monitoring Kualitas</span>
+        </div>
+        <div class="chart-box-sub"><canvas id="chartReject"></canvas></div>
+      </div>
+    </section>
+
+    <!-- Data Table -->
+    <section class="bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
+        <h2 class="text-sm sm:text-base font-bold text-slate-900">Daftar Laporan Produksi</h2>
+        <span id="rowCount" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-200/80 text-slate-700 tabular-nums">0 data</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-left text-xs sm:text-sm divide-y divide-slate-200">
+          <thead class="bg-slate-900 text-slate-100 font-semibold">
+            <tr>
+              <th class="px-3.5 py-3 whitespace-nowrap">Tanggal</th>
+              <th class="px-3.5 py-3 whitespace-nowrap">Shift</th>
+              <th class="px-3.5 py-3 whitespace-nowrap">Produk</th>
+              <th class="px-3.5 py-3 whitespace-nowrap">Kode Trace</th>
+              <th class="px-3.5 py-3 text-right whitespace-nowrap">Cooking</th>
+              <th class="px-3.5 py-3 text-right whitespace-nowrap">Counter</th>
+              <th class="px-3.5 py-3 text-right whitespace-nowrap">Coating</th>
+              <th class="px-3.5 py-3 text-right whitespace-nowrap">Reject Masse</th>
+              <th class="px-3.5 py-3 text-right whitespace-nowrap">Reject Bersih</th>
+              <th class="px-3.5 py-3 whitespace-nowrap">Operator</th>
+              <th class="px-3.5 py-3 whitespace-nowrap">Target Waktu</th>
+              <th class="px-3.5 py-3 text-center whitespace-nowrap">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody" class="divide-y divide-slate-100 bg-white">
+            <tr>
+              <td colspan="12" class="px-4 py-8 text-center text-slate-400">Memuat data...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal Form Input / Edit -->
+  <div id="formModal" class="fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl border border-slate-200 w-full max-w-2xl shadow-2xl my-auto overflow-hidden">
+      <div class="px-5 py-4 glass-dark text-white flex items-center justify-between">
+        <h3 id="modalTitle" class="text-base font-bold">Input Laporan Produksi</h3>
+        <button id="btnCloseModal" type="button" class="text-slate-300 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+
+      <form id="reportForm" class="p-5 space-y-4">
+        <input type="hidden" id="editId" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Tanggal *</label>
+            <input id="inpTanggal" type="date" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Shift *</label>
+            <select id="inpShift" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+              <option value="1">Shift 1</option>
+              <option value="2">Shift 2</option>
+              <option value="3">Shift 3</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Jadwal Shift Otomatis Info -->
+        <div id="shiftInfoBox" class="rounded-xl bg-sky-50 border border-sky-200 p-3 text-xs text-sky-950 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-semibold">Hari: <span id="infoHari">-</span></span>
+            <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-semibold">Libur: <span id="infoLibur">-</span></span>
+          </div>
+          <p>Group Bertugas: <strong id="infoGroups">-</strong></p>
+          <div id="infoRoster" class="text-[11px] text-slate-700 bg-white/90 rounded-lg p-2 border border-sky-100 space-y-0.5"></div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Produk *</label>
+            <select id="inpProduk" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+              <option value="Minimonz 3D 5.0 gr/pc">Minimonz 3D 5.0 gr/pc</option>
+              <option value="3D Zaurus 5.0 gr/pc">3D Zaurus 5.0 gr/pc</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Kode Trace *</label>
+            <input id="inpKodeTrace" type="text" required placeholder="Contoh: TRC-20261231-01" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Cooking Result</label>
+            <input id="inpCooking" type="number" step="any" min="0" value="0" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm tabular-nums" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Counter</label>
+            <input id="inpCounter" type="number" step="any" min="0" value="0" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm tabular-nums" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Coating Result</label>
+            <input id="inpCoating" type="number" step="any" min="0" value="0" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm tabular-nums" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Reject Masse</label>
+            <input id="inpRejectMasse" type="number" step="any" min="0" value="0" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm tabular-nums" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Reject Bersih</label>
+            <input id="inpRejectBersih" type="number" step="any" min="0" value="0" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-sm tabular-nums" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="block text-xs font-semibold text-slate-700">Operator (sesuai jadwal shift) *</label>
+              <button id="btnFillAllOperators" type="button" class="text-[11px] text-sky-700 hover:underline font-semibold">Pakai Semua Nama</button>
+            </div>
+            <select id="inpOperator" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Target Waktu Produksi</label>
+            <input id="inpTargetWaktu" type="text" placeholder="Contoh: 07:00 - 15:00 / 8 Jam" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+        </div>
+
+        <div class="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
+          <button id="btnCancelModal" type="button" class="px-4 py-2 rounded-xl border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            Batal
+          </button>
+          <button id="btnSubmitForm" type="submit" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-sm font-semibold text-white">
+            Simpan Laporan
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Konfirmasi Hapus -->
+  <div id="deleteModal" class="fixed inset-0 z-50 hidden bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 w-full max-w-sm p-5 shadow-2xl space-y-4">
+      <h3 class="text-base font-bold text-slate-900">Konfirmasi Hapus Data</h3>
+      <p class="text-sm text-slate-600">Apakah Anda yakin ingin menghapus laporan <strong id="deleteLabel">-</strong>? Tindakan ini tidak dapat dibatalkan.</p>
+      <div class="flex justify-end gap-2">
+        <button id="btnCancelDelete" type="button" class="px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50">Batal</button>
+        <button id="btnConfirmDelete" type="button" class="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-sm font-semibold text-white">Hapus</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm shadow-lg"></div>
+
+  <script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbw4y_UNI6CuHZNewGcA6EVEY4uJ131CCFoXhqOnMqRiqa88Z3qIK9EtNgPYuJAI4Lg/exec";
+
+    const GROUPS = {
+      1: ["Handy Ribowo", "Deki Khaerul R", "Hamdani"],
+      2: ["M Rizkie Awaludin", "Deni Hermawan", "Rudi Heri"],
+      3: ["Fahrurrozi", "Cece Sudirman", "Tedi Bahri"],
+      4: ["M Rizki Ramadhani", "Fikri Anjaya", "Agus Tri Prasetyo"],
+      5: ["Muhamad Irpani", "Riandi Ridwan", "Danis Hudaya"],
+      6: ["M Reyhan Ali I", "Rahmat Mujizat", "Aditya Ramadhana"],
+      7: ["Tribudi Wicaksono", "Ismail", "M Firdaus"]
+    };
+
+    const SCHEDULE = {
+      1: { name: "Senin",  shifts: { 1: [7, 1], 2: [5, 6], 3: [3, 4] }, off: 2 },
+      2: { name: "Selasa", shifts: { 1: [1, 2], 2: [6, 7], 3: [4, 5] }, off: 3 },
+      3: { name: "Rabu",   shifts: { 1: [2, 3], 2: [7, 1], 3: [5, 6] }, off: 4 },
+      4: { name: "Kamis",  shifts: { 1: [3, 4], 2: [1, 2], 3: [6, 7] }, off: 5 },
+      5: { name: "Jumat",  shifts: { 1: [4, 5], 2: [2, 3], 3: [1, 7] }, off: 6 },
+      6: { name: "Sabtu",  shifts: { 1: [5, 6], 2: [3, 4], 3: [1, 2] }, off: 7 },
+      0: { name: "Minggu", shifts: { 1: [6, 7], 2: [5, 4], 3: [2, 3] }, off: 1 }
+    };
+
+    let allData = [];
+    let pendingDeleteId = null;
+    let charts = {};
+
+    const el = (id) => document.getElementById(id);
+
+    function updateClock() {
+      const now = new Date();
+      el("liveClock").textContent = now.toLocaleString("id-ID", {
+        weekday: "long", day: "2-digit", month: "short", year: "numeric",
+        hour: "2-digit", minute: "2-digit"
+      });
+    }
+    updateClock();
+    setInterval(updateClock, 30000);
+
+    function showToast(msg, isError = false) {
+      const t = el("toast");
+      t.textContent = msg;
+      t.className = `fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl text-white text-sm shadow-lg ${isError ? "bg-rose-700" : "bg-slate-900"}`;
+      t.classList.remove("hidden");
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => t.classList.add("hidden"), 3200);
+    }
+
+    function setSyncStatus(state, text) {
+      const dot = el("syncDot");
+      el("syncText").textContent = text;
+      dot.className = "w-2 h-2 rounded-full " + (
+        state === "ok" ? "bg-emerald-400" :
+        state === "err" ? "bg-rose-400" : "bg-amber-400 animate-pulse"
+      );
+    }
+
+    function getGroupOfOperator(opName) {
+      const first = String(opName || "").split(",")[0].trim().toLowerCase();
+      for (const [g, members] of Object.entries(GROUPS)) {
+        if (members.some(m => m.toLowerCase() === first)) return String(g);
+      }
+      return "";
+    }
+
+    function getShiftOperatorsText(dateVal, shiftVal) {
+      if (!dateVal) return "";
+      const d = new Date(dateVal + "T00:00:00");
+      const sched = SCHEDULE[d.getDay()] || SCHEDULE[1];
+      const activeGroups = sched.shifts[Number(shiftVal) || 1] || [1, 2];
+      const names = [];
+      activeGroups.forEach(g => (GROUPS[g] || []).forEach(op => names.push(op)));
+      return names.join(", ");
+    }
+
+    function updateShiftScheduleUI(preferredOperator = "") {
+      const dateVal = el("inpTanggal").value;
+      const shiftVal = Number(el("inpShift").value || 1);
+      const selOp = el("inpOperator");
+      if (!dateVal) return;
+
+      const d = new Date(dateVal + "T00:00:00");
+      const sched = SCHEDULE[d.getDay()] || SCHEDULE[1];
+      const activeGroups = sched.shifts[shiftVal] || [1, 2];
+
+      el("infoHari").textContent = sched.name;
+      el("infoLibur").textContent = `Group ${sched.off}`;
+      el("infoGroups").textContent = activeGroups.map(g => `Group ${g}`).join(" & ");
+
+      el("infoRoster").innerHTML = [1, 2, 3].map(s => {
+        const gs = sched.shifts[s] || [];
+        const ops = gs.flatMap(g => GROUPS[g] || []).join(", ");
+        const mark = s === shiftVal ? "font-semibold text-sky-900 bg-sky-50 px-1.5 py-0.5 rounded" : "";
+        return `<div class="${mark}">Shift ${s} (${gs.map(g => "G" + g).join(" & ")}): ${escapeHtml(ops)}</div>`;
+      }).join("");
+
+      const allShiftOps = getShiftOperatorsText(dateVal, shiftVal);
+      const options = [];
+      if (allShiftOps) options.push({ value: allShiftOps, label: `Semua Operator Shift ${shiftVal} (${allShiftOps})` });
+      activeGroups.forEach(g => (GROUPS[g] || []).forEach(op => options.push({ value: op, label: `${op} (Group ${g})` })));
+
+      selOp.innerHTML = options.map(o => `<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`).join("");
+
+      if (preferredOperator) {
+        const exists = Array.from(selOp.options).some(opt => opt.value === preferredOperator);
+        if (!exists) {
+          const extra = document.createElement("option");
+          extra.value = preferredOperator;
+          extra.textContent = `${preferredOperator} (Luar Jadwal)`;
+          selOp.prepend(extra);
+        }
+        selOp.value = preferredOperator;
+      } else if (allShiftOps) {
+        selOp.value = allShiftOps;
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function stripHtmlClipboardNoise(text) {
+      const s = String(text ?? "");
+      if (s.includes("Version:") && s.includes("StartHTML:")) {
+        const fragMatch = s.match(/<!--StartFragment-->([\s\S]*?)<!--EndFragment-->/i);
+        if (fragMatch) return fragMatch[1].replace(/<[^>]*>/g, "").trim();
+        return "";
+      }
+      return s.trim();
+    }
+
+    function num(v) {
+      const cleaned = stripHtmlClipboardNoise(v).replace(/,/g, "");
+      const n = Number(cleaned);
+      return Number.isFinite(n) ? n : 0;
+    }
+
+    function fmt(n) {
+      return new Intl.NumberFormat("id-ID").format(num(n));
+    }
+
+    function normalizeRow(row, idx) {
+      const rawOp = stripHtmlClipboardNoise(row.Operator ?? row.operator ?? "");
+      const tanggalRaw = stripHtmlClipboardNoise(row.Tanggal ?? row.tanggal ?? "");
+      const shiftRaw = stripHtmlClipboardNoise(row.Shift ?? row.shift ?? "");
+      const tanggal = tanggalRaw.slice(0, 10);
+      const operator = rawOp || getShiftOperatorsText(tanggal, shiftRaw);
+
+      return {
+        id: row.id ?? row.ID ?? row.rowNumber ?? (idx + 2),
+        tanggal,
+        shift: shiftRaw,
+        produk: stripHtmlClipboardNoise(row.Produk ?? row.produk ?? ""),
+        kodeTrace: stripHtmlClipboardNoise(row["Kode Trace"] ?? row.kodeTrace ?? row.kode_trace ?? ""),
+        cooking: num(row["Cooking Result"] ?? row.cookingResult ?? row.cooking),
+        counter: num(row.Counter ?? row.counter),
+        coating: num(row["Coating Result"] ?? row.coatingResult ?? row.coating),
+        rejectMasse: num(row["Reject Masse"] ?? row.rejectMasse ?? row.reject_masse),
+        rejectBersih: num(row["Reject Bersih"] ?? row.rejectBersih ?? row.reject_bersih),
+        operator,
+        group: String(row.Group ?? row.group ?? getGroupOfOperator(operator)),
+        targetWaktu: stripHtmlClipboardNoise(row["Target Waktu Produksi"] ?? row.targetWaktu ?? row.target_waktu ?? "")
+      };
+    }
+
+    async function fetchData() {
+      setSyncStatus("busy", "Memuat...");
+      try {
+        const res = await fetch(`${API_URL}?action=read`, { cache: "no-store" });
+        const text = await res.text();
+        let json;
+        try { json = JSON.parse(text); } catch { throw new Error("Respons API bukan JSON valid"); }
+        const rawList = Array.isArray(json) ? json : (json.data || json.records || []);
+        allData = rawList.map(normalizeRow);
+        setSyncStatus("ok", "Terhubung");
+        renderAll();
+      } catch (err) {
+        console.error(err);
+        setSyncStatus("err", "Gagal memuat");
+        el("tableBody").innerHTML = `<tr><td colspan="12" class="px-4 py-8 text-center text-rose-600">Gagal mengambil data dari Google Sheets (${escapeHtml(err.message)}). Periksa deployment Apps Script (Execute as: Me, Access: Anyone).</td></tr>`;
+        showToast("Gagal memuat data dari Google Sheets", true);
+      }
+    }
+
+    function getFilteredData() {
+      const q = el("filterSearch").value.trim().toLowerCase();
+      const tgl = el("filterTanggal").value;
+      const shift = el("filterShift").value;
+      const produk = el("filterProduk").value;
+      const group = el("filterGroup").value;
+
+      const tags = [];
+      if (tgl) tags.push(`Tanggal: ${tgl}`);
+      if (shift) tags.push(`Shift ${shift}`);
+      if (produk) tags.push(produk);
+      if (group) tags.push(`Group ${group}`);
+      if (q) tags.push(`Cari: "${q}"`);
+      el("activeFilterBadge").textContent = tags.length ? `Filter aktif: ${tags.join(" • ")}` : "Menampilkan seluruh periode aktif";
+
+      return allData.filter(r => {
+        if (tgl && r.tanggal !== tgl) return false;
+        if (shift && String(r.shift) !== shift) return false;
+        if (produk && r.produk !== produk) return false;
+        if (group && String(r.group) !== group) return false;
+        if (q) {
+          const hay = `${r.kodeTrace} ${r.produk} ${r.operator} ${r.tanggal} ${r.shift}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderKPIs(rows) {
+      const sum = (key) => rows.reduce((acc, r) => acc + num(r[key]), 0);
+      const cooking = sum("cooking");
+      const coating = sum("coating");
+      const counter = sum("counter");
+      const rMasse = sum("rejectMasse");
+      const rBersih = sum("rejectBersih");
+
+      el("kpiCooking").textContent = fmt(cooking);
+      el("kpiCoating").textContent = fmt(coating);
+      el("kpiCounter").textContent = fmt(counter);
+      el("kpiRejectMasse").textContent = fmt(rMasse);
+      el("kpiRejectBersih").textContent = fmt(rBersih);
+
+      const yieldPct = cooking > 0 ? ((coating / cooking) * 100).toFixed(1) : "0.0";
+      const baseRef = cooking > 0 ? cooking : (coating + rMasse + rBersih);
+      const rejPct = baseRef > 0 ? (((rMasse + rBersih) / baseRef) * 100).toFixed(1) : "0.0";
+      el("kpiYield").textContent = `${yieldPct}%`;
+      el("kpiRejectRate").textContent = `${rejPct}%`;
+    }
+
+    function renderTable(rows) {
+      el("rowCount").textContent = `${rows.length} data`;
+      if (!rows.length) {
+        el("tableBody").innerHTML = `<tr><td colspan="12" class="px-4 py-8 text-center text-slate-400">Tidak ada data yang sesuai filter.</td></tr>`;
+        return;
+      }
+
+      el("tableBody").innerHTML = rows.map(r => `
+        <tr class="hover:bg-sky-50/50 transition">
+          <td class="px-3.5 py-2.5 whitespace-nowrap tabular-nums">${escapeHtml(r.tanggal)}</td>
+          <td class="px-3.5 py-2.5 whitespace-nowrap"><span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 font-semibold text-xs">Shift ${escapeHtml(r.shift)}</span></td>
+          <td class="px-3.5 py-2.5 whitespace-nowrap font-semibold text-slate-900">${escapeHtml(r.produk)}</td>
+          <td class="px-3.5 py-2.5 whitespace-nowrap font-mono text-xs text-slate-600">${escapeHtml(r.kodeTrace)}</td>
+          <td class="px-3.5 py-2.5 text-right tabular-nums">${fmt(r.cooking)}</td>
+          <td class="px-3.5 py-2.5 text-right tabular-nums">${fmt(r.counter)}</td>
+          <td class="px-3.5 py-2.5 text-right tabular-nums text-sky-700 font-bold">${fmt(r.coating)}</td>
+          <td class="px-3.5 py-2.5 text-right tabular-nums text-amber-700 font-medium">${fmt(r.rejectMasse)}</td>
+          <td class="px-3.5 py-2.5 text-right tabular-nums text-rose-700 font-medium">${fmt(r.rejectBersih)}</td>
+          <td class="px-3.5 py-2.5 max-w-xs"><span class="line-clamp-2">${escapeHtml(r.operator)}</span>${r.group ? ` <span class="text-xs text-slate-400">(G${r.group})</span>` : ""}</td>
+          <td class="px-3.5 py-2.5 whitespace-nowrap text-slate-600">${escapeHtml(r.targetWaktu)}</td>
+          <td class="px-3.5 py-2.5 whitespace-nowrap text-center space-x-1">
+            <button type="button" onclick="openEdit('${escapeHtml(String(r.id))}')" class="px-2.5 py-1 rounded-lg bg-sky-50 text-sky-700 hover:bg-sky-100 text-xs font-semibold">Edit</button>
+            <button type="button" onclick="openDelete('${escapeHtml(String(r.id))}', '${escapeHtml(r.kodeTrace || r.tanggal)}')" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-semibold">Hapus</button>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    function renderCharts(rows) {
+      const byKey = new Map();
+      rows.forEach(r => {
+        const key = `${r.tanggal} S${r.shift}`;
+        const cur = byKey.get(key) || { cooking: 0, coating: 0, rejectMasse: 0, rejectBersih: 0 };
+        cur.cooking += r.cooking;
+        cur.coating += r.coating;
+        cur.rejectMasse += r.rejectMasse;
+        cur.rejectBersih += r.rejectBersih;
+        byKey.set(key, cur);
+      });
+
+      const labels = Array.from(byKey.keys()).slice(-14);
+      const cookingSeries = labels.map(k => byKey.get(k).cooking);
+      const coatingSeries = labels.map(k => byKey.get(k).coating);
+      const rejectMasseSeries = labels.map(k => byKey.get(k).rejectMasse);
+      const rejectBersihSeries = labels.map(k => byKey.get(k).rejectBersih);
+
+      const byProd = new Map();
+      rows.forEach(r => {
+        const p = r.produk || "Lainnya";
+        byProd.set(p, (byProd.get(p) || 0) + (r.coating || r.cooking || 0));
+      });
+
+      const upsertChart = (key, ctxId, config) => {
+        if (charts[key]) charts[key].destroy();
+        charts[key] = new Chart(el(ctxId), config);
+      };
+
+      const baseOpts = {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { position: "top", labels: { boxWidth: 12, font: { weight: "600" } } } },
+        scales: {
+          x: { grid: { display: false } },
+          y: { grid: { color: "rgba(148,163,184,0.18)" } }
+        }
+      };
+
+      upsertChart("result", "chartResult", {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            { label: "Cooking Result", data: cookingSeries, backgroundColor: "#0f172a", borderRadius: 6 },
+            { label: "Coating Result", data: coatingSeries, backgroundColor: "#0284c7", borderRadius: 6 }
+          ]
+        },
+        options: baseOpts
+      });
+
+      upsertChart("produk", "chartProduk", {
+        type: "doughnut",
+        data: {
+          labels: Array.from(byProd.keys()),
+          datasets: [{
+            data: Array.from(byProd.values()),
+            backgroundColor: ["#0284c7", "#0f172a", "#38bdf8", "#64748b"],
+            borderWidth: 2,
+            borderColor: "#ffffff"
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: "62%",
+          plugins: { legend: { position: "bottom", labels: { font: { weight: "600" } } } }
+        }
+      });
+
+      upsertChart("reject", "chartReject", {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            { label: "Reject Masse", data: rejectMasseSeries, backgroundColor: "#f59e0b", borderRadius: 6 },
+            { label: "Reject Bersih", data: rejectBersihSeries, backgroundColor: "#e11d48", borderRadius: 6 }
+          ]
+        },
+        options: baseOpts
+      });
+    }
+
+    function renderAll() {
+      const filtered = getFilteredData();
+      renderKPIs(filtered);
+      renderTable(filtered);
+      renderCharts(filtered);
+    }
+
+    function openCreate() {
+      el("editId").value = "";
+      el("modalTitle").textContent = "Input Laporan Produksi";
+      el("reportForm").reset();
+      el("inpTanggal").value = new Date().toISOString().slice(0, 10);
+      el("inpShift").value = "1";
+      updateShiftScheduleUI();
+      el("formModal").classList.remove("hidden");
+    }
+
+    window.openEdit = function(id) {
+      const row = allData.find(r => String(r.id) === String(id));
+      if (!row) return;
+      el("editId").value = row.id;
+      el("modalTitle").textContent = "Edit Laporan Produksi";
+      el("inpTanggal").value = row.tanggal;
+      el("inpShift").value = row.shift || "1";
+      el("inpProduk").value = row.produk || "Minimonz 3D 5.0 gr/pc";
+      el("inpKodeTrace").value = row.kodeTrace;
+      el("inpCooking").value = row.cooking;
+      el("inpCounter").value = row.counter;
+      el("inpCoating").value = row.coating;
+      el("inpRejectMasse").value = row.rejectMasse;
+      el("inpRejectBersih").value = row.rejectBersih;
+      el("inpTargetWaktu").value = row.targetWaktu;
+      updateShiftScheduleUI(row.operator);
+      el("formModal").classList.remove("hidden");
+    };
+
+    window.openDelete = function(id, label) {
+      pendingDeleteId = id;
+      el("deleteLabel").textContent = label;
+      el("deleteModal").classList.remove("hidden");
+    };
+
+    async function sendMutation(payload) {
+      setSyncStatus("busy", "Menyimpan...");
+      const encoded = encodeURIComponent(JSON.stringify(payload));
+      const getUrl = `${API_URL}?action=${encodeURIComponent(payload.action || "create")}&payload=${encoded}`;
+
+      // 1. Coba POST normal dulu (jika Apps Script mengembalikan JSON + CORS valid)
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(payload)
+        });
+        const text = await res.text();
+        let data = {};
+        try { data = JSON.parse(text); } catch { data = {}; }
+        if (data && data.status === "error") throw new Error(data.message || "Gagal menyimpan");
+        return data;
+      } catch (postErr) {
+        console.warn("POST fetch gagal/CORS, mencoba fallback no-cors & GET:", postErr);
+      }
+
+      // 2. Fallback POST dengan mode: 'no-cors' (data tetap masuk ke Google Sheets bila doPost aktif)
+      try {
+        await fetch(API_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(payload)
+        });
+        return { status: "ok", mode: "no-cors" };
+      } catch (noCorsErr) {
+        console.warn("no-cors POST gagal, mencoba GET fallback:", noCorsErr);
+      }
+
+      // 3. Fallback GET query (jika code.gs menangani create/update/delete di doGet)
+      const resGet = await fetch(getUrl, { cache: "no-store" });
+      const textGet = await resGet.text();
+      let dataGet = {};
+      try { dataGet = JSON.parse(textGet); } catch { dataGet = {}; }
+      if (dataGet && dataGet.status === "error") throw new Error(dataGet.message || "Gagal menyimpan");
+      return dataGet;
+    }
+
+    el("reportForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const editId = el("editId").value;
+      const tanggal = el("inpTanggal").value;
+      const shift = Number(el("inpShift").value);
+      const operator = el("inpOperator").value || getShiftOperatorsText(tanggal, shift);
+
+      const payload = {
+        action: editId ? "update" : "create",
+        id: editId || undefined,
+        Tanggal: tanggal,
+        Shift: shift,
+        Produk: el("inpProduk").value,
+        "Kode Trace": el("inpKodeTrace").value.trim(),
+        "Cooking Result": num(el("inpCooking").value),
+        Counter: num(el("inpCounter").value),
+        "Coating Result": num(el("inpCoating").value),
+        "Reject Masse": num(el("inpRejectMasse").value),
+        "Reject Bersih": num(el("inpRejectBersih").value),
+        Operator: operator,
+        Group: getGroupOfOperator(operator),
+        "Target Waktu Produksi": el("inpTargetWaktu").value.trim()
+      };
+
+      const btn = el("btnSubmitForm");
+      btn.disabled = true;
+      try {
+        await sendMutation(payload);
+        el("formModal").classList.add("hidden");
+        showToast(editId ? "Laporan berhasil diperbarui" : "Laporan berhasil disimpan");
+        await fetchData();
+      } catch (err) {
+        console.error(err);
+        // Simpan cadangan lokal agar data tidak hilang saat meeting
+        const drafts = JSON.parse(localStorage.getItem("sp_pending_drafts") || "[]");
+        drafts.push({ ...payload, savedAt: new Date().toISOString() });
+        localStorage.setItem("sp_pending_drafts", JSON.stringify(drafts));
+        if (!editId) {
+          allData.unshift(normalizeRow({ ...payload, id: "LOCAL-" + Date.now() }, allData.length));
+          renderAll();
+        }
+        setSyncStatus("err", "Offline/CORS");
+        showToast("Gagal kirim ke Sheets (NetworkError). Data disimpan sementara di browser.", true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    el("btnConfirmDelete").addEventListener("click", async () => {
+      if (!pendingDeleteId) return;
+      const btn = el("btnConfirmDelete");
+      btn.disabled = true;
+      try {
+        await sendMutation({ action: "delete", id: pendingDeleteId });
+        el("deleteModal").classList.add("hidden");
+        pendingDeleteId = null;
+        showToast("Laporan berhasil dihapus");
+        await fetchData();
+      } catch (err) {
+        console.error(err);
+        setSyncStatus("err", "Gagal hapus");
+        showToast(err.message || "Gagal menghapus data", true);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    el("btnFillAllOperators").addEventListener("click", () => {
+      const allOps = getShiftOperatorsText(el("inpTanggal").value, el("inpShift").value);
+      if (!allOps) return;
+      const sel = el("inpOperator");
+      const exists = Array.from(sel.options).some(o => o.value === allOps);
+      if (!exists) {
+        const opt = document.createElement("option");
+        opt.value = allOps;
+        opt.textContent = `Semua Operator Shift ${el("inpShift").value} (${allOps})`;
+        sel.prepend(opt);
+      }
+      sel.value = allOps;
+    });
+
+    el("btnMeetingMode").addEventListener("click", () => {
+      document.body.classList.toggle("meeting-mode");
+      const active = document.body.classList.contains("meeting-mode");
+      el("btnMeetingMode").textContent = active ? "Keluar Mode Meeting" : "Mode Meeting";
+      setTimeout(() => Object.values(charts).forEach(c => c && c.resize()), 120);
+    });
+
+    // Event bindings
+    el("btnOpenForm").addEventListener("click", openCreate);
+    el("btnCloseModal").addEventListener("click", () => el("formModal").classList.add("hidden"));
+    el("btnCancelModal").addEventListener("click", () => el("formModal").classList.add("hidden"));
+    el("btnCancelDelete").addEventListener("click", () => el("deleteModal").classList.add("hidden"));
+    el("btnRefresh").addEventListener("click", fetchData);
+    el("inpTanggal").addEventListener("change", () => updateShiftScheduleUI());
+    el("inpShift").addEventListener("change", () => updateShiftScheduleUI());
+
+    ["filterSearch", "filterTanggal", "filterShift", "filterProduk", "filterGroup"].forEach(id => {
+      el(id).addEventListener("input", renderAll);
+      el(id).addEventListener("change", renderAll);
+    });
+
+    el("btnResetFilter").addEventListener("click", () => {
+      el("filterSearch").value = "";
+      el("filterTanggal").value = "";
+      el("filterShift").value = "";
+      el("filterProduk").value = "";
+      el("filterGroup").value = "";
+      renderAll();
+    });
+
+    // Init
+    fetchData();
+  </script>
+</body>
+</html>
